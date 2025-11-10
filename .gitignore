@@ -1,0 +1,43 @@
+# Build outputs
+target/
+build/
+out/
+
+# Node/Angular (frontend)
+loteria-frontend/node_modules/
+loteria-frontend/dist/
+loteria-frontend/.angular/cache/
+loteria-frontend/.parcel-cache/
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# IDE/project files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Env files
+.env
+.env.*.local
+
+# Coverage/temp
+coverage/
+tmp/
+temp/
+
+# Misc
+*.swp
+*.swo
+

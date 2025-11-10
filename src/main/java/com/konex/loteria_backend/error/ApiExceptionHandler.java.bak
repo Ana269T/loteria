@@ -1,0 +1,40 @@
+package com.konex.loteria_backend.error;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@ControllerAdvice
+public class ApiExceptionHandler {
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<?> notFound(IllegalArgumentException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(msg(ex.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, String> handleState(IllegalStateException ex) {
+        return Map.of("message", ex.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Map<String, String> handleValidation(MethodArgumentNotValidException ex) {
+        var f = ex.getBindingResult().getFieldErrors();
+        var msg = f.isEmpty() ? "Datos inválidos" : (f.get(0).getField() + " " + f.get(0).getDefaultMessage());
+        return Map.of("message", msg);
+    }
+
+    private Map<String, Object> msg(String m) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("message", m);
+        return map;
+    }
+}
+

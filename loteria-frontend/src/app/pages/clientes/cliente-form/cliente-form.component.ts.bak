@@ -1,0 +1,193 @@
+﻿import { Component, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { ApiService, Cliente } from '@/app/core/api.service';
+
+@Component({
+  selector: 'app-cliente-form',
+  standalone: true,
+  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  template: `
+  <h1>Clientes</h1>
+
+  <!-- Formulario (crear/editar) -->
+  <section class="card">
+  <h3>Registrar cliente</h3>
+
+  <form [formGroup]="form" (ngSubmit)="onSubmit()" class="field" style="gap:14px; flex-wrap:wrap">
+    <div>
+      <label>Nombre</label><br>
+      <input formControlName="nombre" placeholder="Ingresa el nombre" autocomplete="off" style="width:260px">
+      <div class="muted" *ngIf="form.controls['nombre'].touched && form.controls['nombre'].invalid">
+        <small *ngIf="form.controls['nombre'].hasError('required')">El nombre es obligatorio.</small>
+        <small *ngIf="form.controls['nombre'].hasError('minlength')">Mínimo 2 caracteres.</small>
+      </div>
+    </div>
+
+    <div>
+      <label>Email</label><br>
+      <input formControlName="email" placeholder="Ingresa el correo" autocomplete="off" style="width:320px">
+      <div class="muted" *ngIf="form.controls['email'].touched && form.controls['email'].invalid">
+        <small *ngIf="form.controls['email'].hasError('required')">El email es obligatorio.</small>
+        <small *ngIf="form.controls['email'].hasError('email')">Formato de email inválido.</small>
+        <small *ngIf="form.controls['email'].hasError('duplicado')">Este correo ya está registrado.</small>
+      </div>
+    </div>
+
+    <button class="btn primary" type="submit" [disabled]="form.invalid || loading">
+      {{ loading ? 'Guardando…' : 'Guardar' }}
+    </button>
+  </form>
+
+  <div *ngIf="toast" [style]="toastStyle">{{ toast }}</div>
+</section>
+
+  <!-- Búsqueda -->
+  <section class="card" style="margin-bottom:10px">
+    <div class="field">
+      <label>Buscar</label>
+      <input [(ngModel)]="q" name="q" placeholder="Nombre o email" (ngModelChange)="buscar()">
+      <button class="btn" type="button" (click)="buscar()">Aplicar</button>
+      <button class="btn" type="button" (click)="limpiarBusqueda()">Limpiar</button>
+    </div>
+  </section>
+
+  <!-- Tabla -->
+  <section class="card">
+    <table class="table" *ngIf="clientes.length; else vacio">
+      <thead><tr><th>ID</th><th>Nombre</th><th>Email</th><th style="width:1%"></th><th style="width:1%"></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let c of clientes">
+          <td>{{c.id}}</td>
+          <td>{{c.nombre}}</td>
+          <td>{{c.email}}</td>
+          <td><button class="btn" (click)="cargarParaEditar(c)">Editar</button></td>
+          <td><button class="btn" (click)="eliminar(c)">Eliminar</button></td>
+        </tr>
+      </tbody>
+    </table>
+    <ng-template #vacio><div class="muted">Sin resultados</div></ng-template>
+  </section>
+  `
+})
+export class ClienteFormComponent {
+  clientes: Cliente[] = [];
+
+  // estado del form
+  editId = signal<number|undefined>(undefined);
+  form: FormGroup;
+  loading = false;
+  toast = '';
+  toastStyle = 'position:fixed; bottom:24px; right:24px; background:#10b981; color:#fff; padding:10px 14px; border-radius:10px; box-shadow:0 10px 20px rgba(0,0,0,.15)';
+  nombre = '';
+  email  = '';
+  msg    = '';
+
+  // búsqueda
+  q = '';
+
+  constructor(private api: ApiService, private fb: FormBuilder) {
+    this.form = this.fb.group({
+      nombre: ['', [Validators.required, Validators.minLength(2)]],
+      email: ['', [Validators.required, Validators.email]],
+    });
+    this.cargarLista();
+  }
+
+  // VALIDACIONES (mensajes)
+  nombreError(ctrl: any){
+    if (ctrl.errors?.['required']) return 'Ingresa el nombre';
+    if (ctrl.errors?.['minlength']) return 'Mínimo 2 caracteres';
+    return 'Nombre inválido';
+    }
+
+  emailError(ctrl: any){
+    if (ctrl.errors?.['required']) return 'Ingresa el correo';
+    if (ctrl.errors?.['pattern']) return 'Formato de correo no válido';
+    return 'Correo inválido';
+  }
+
+  // CRUD
+  guardar(form: any){
+    this.msg = '';
+    if (form.invalid) { this.msg = 'Corrige los errores'; return; }
+
+    const body = { nombre: this.nombre.trim(), email: this.email.trim() };
+
+    if (!this.editId()) {
+      // crear
+      this.api.registrarCliente(body).subscribe({
+        next: c => { this.msg = `Cliente creado: ${c.nombre}`; this.limpiar(); this.cargarLista(); },
+        error: e => this.msg = this.msgDeError(e)
+      });
+    } else {
+      // actualizar
+      this.api.actualizarCliente(this.editId()!, body).subscribe({
+        next: c => { this.msg = `Cliente actualizado: ${c.nombre}`; this.limpiar(); this.cargarLista(); },
+        error: e => this.msg = this.msgDeError(e)
+      });
+    }
+  }
+
+  onSubmit(){
+    if (this.form.invalid || this.loading) return;
+    const body = { nombre: this.form.value.nombre.trim(), email: this.form.value.email.trim() };
+    this.loading = true;
+    const request$ = !this.editId() ? this.api.registrarCliente(body) : this.api.actualizarCliente(this.editId()!, body);
+    request$.subscribe({
+      next: (c)=>{
+        this.toast = !this.editId() ? `Cliente creado: ${c.nombre}` : `Cliente actualizado: ${c.nombre}`;
+        setTimeout(()=> this.toast = '', 2500);
+        this.limpiar();
+        this.cargarLista();
+      },
+      error: (e)=>{
+        if (e?.status === 409) {
+          this.form.get('email')!.setErrors({ duplicado: true });
+        }
+        this.toastStyle = this.toastStyle.replace('#10b981', '#ef4444');
+        this.toast = this.msgDeError(e);
+        setTimeout(()=> this.toast = '', 3000);
+      }
+    }).add(()=> this.loading = false);
+  }
+
+  cargarParaEditar(c: Cliente){
+    this.editId.set(c.id);
+    this.nombre = c.nombre;
+    this.email  = c.email;
+    if (this.form) this.form.patchValue({ nombre: c.nombre, email: c.email });
+    this.msg = '';
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  eliminar(c: Cliente){
+    if (!confirm(`¿Eliminar cliente ${c.nombre}?`)) return;
+    this.api.eliminarCliente(c.id).subscribe({
+      next: () => { this.msg = 'Cliente eliminado'; this.cargarLista(); },
+      error: e => this.msg = this.msgDeError(e)
+    });
+  }
+
+  limpiar(){
+    this.editId.set(undefined);
+    this.nombre = '';
+    this.email  = '';
+    if (this.form) this.form.reset();
+  }
+
+  // LISTA & BÚSQUEDA
+  cargarLista(){ this.api.listarClientes().subscribe(cs => this.clientes = cs); }
+  buscar(){
+    const term = this.q?.trim();
+    this.api.listarClientes(term || undefined).subscribe(cs => this.clientes = cs);
+  }
+  limpiarBusqueda(){ this.q = ''; this.cargarLista(); }
+
+  private msgDeError(e:any){
+    return e?.error?.message ?? e?.message ?? 'Error';
+  }
+}
+
+

@@ -1,0 +1,135 @@
+﻿<h1>Sorteos</h1>
+
+<!-- KPIs -->
+<section class="kpis" style="margin-bottom:18px">
+  <div class="kpi"><div class="muted">Disponibles</div><div class="big">{{kpiDisponibles()}}</div></div>
+  <div class="kpi"><div class="muted">Vendidos</div><div class="big">{{kpiVendidos()}}</div></div>
+  <div class="kpi"><div class="muted">Recaudado</div><div class="big">$ {{kpiRecaudado() | number:'1.0-0'}}</div></div>
+</section>
+
+<!-- Barra de gestión -->
+<section class="hero" style="margin-bottom:18px">
+  <div>
+    <div class="muted">Gestiona tus sorteos</div>
+    <div style="font-weight:600; margin-top:4px">Selecciona un sorteo o crea uno nuevo</div>
+  </div>
+  <button class="btn primary" (click)="toggleCrear()">{{ showCrear ? 'Cerrar' : 'Nuevo sorteo'}}</button>
+</section>
+
+<!-- Panel crear sorteo -->
+<section class="card" *ngIf="showCrear" style="margin-bottom:18px">
+  <h3>Crear sorteo</h3>
+  <form (ngSubmit)="crearSorteo($event)" class="field" style="margin-top:8px">
+    <label>Nombre</label><input [(ngModel)]="nuevoNombre" name="nuevoNombre" required autocomplete="off">
+    <label>Inicio</label><input [(ngModel)]="fechaInicio" name="fechaInicio" type="date" required>
+    <label>Fin</label><input [(ngModel)]="fechaFin" name="fechaFin" type="date" required>
+    <button class="btn primary" type="submit">Crear</button>
+    <button class="btn" type="button" (click)="showCrear=false">Cancelar</button>
+  </form>
+  <div class="muted" *ngIf="msgSorteo" style="margin-top:6px">{{msgSorteo}}</div>
+</section>
+
+<!-- Filtros sorteo/cliente -->
+<section class="card" style="margin-bottom:18px">
+  <div class="field">
+    <label>Sorteo</label>
+    <select [(ngModel)]="sorteoId" (change)="cargarTablas()">
+      <option *ngFor="let s of sorteos" [ngValue]="s.id">
+        {{s.nombre}} - {{s.fechaInicio}} -> {{s.fechaFin}}
+      </option>
+    </select>
+
+    <label style="margin-left:14px">Cliente</label>
+    <select [(ngModel)]="clienteId">
+      <option *ngFor="let c of clientes" [ngValue]="c.id">{{c.nombre}} ({{c.email}})</option>
+    </select>
+  </div>
+
+  <details style="margin-top:10px">
+    <summary class="muted">Generar billetes para el sorteo seleccionado</summary>
+    <div class="field" style="margin-top:10px">
+      <label>Desde</label><input [(ngModel)]="desde" type="number" min="1">
+      <label>Hasta</label><input [(ngModel)]="hasta" type="number" min="1">
+      <label>Precio</label><input [(ngModel)]="precio" type="number" min="0">
+      <button class="btn" type="button" (click)="generar()">Generar</button>
+    </div>
+    <div class="muted" *ngIf="msgLote" style="margin-top:6px">{{msgLote}}</div>
+  </details>
+</section>
+
+<!-- Dos columnas a todo el ancho -->
+<section class="grid grid-2">
+    <!-- DISPONIBLES -->
+  <div class="card">
+    <h3>Billetes <span class="muted">DISPONIBLES</span></h3>
+
+    <div class="toolbar">
+      <div class="grow field">
+        <label>Buscar #</label>
+        <input [(ngModel)]="filtroNumero" (ngModelChange)="applyFilter()" (keyup.enter)="applyFilter()" placeholder="ej. 0345">
+      </div>
+
+      <div class="field" *ngIf="clienteId">
+        <label>Vender por #</label>
+        <input [(ngModel)]="numeroAVender" (keyup.enter)="venderPorNumero()" placeholder="0001" style="width:110px">
+        <button class="btn" type="button" (click)="venderPorNumero()">Vender</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <ng-container *ngIf="paged.length; else noDisp">
+        <table class="table">
+          <thead>
+            <tr>
+              <th style="width:10%">ID</th>
+              <th style="width:30%">Número</th>
+              <th style="width:1%"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let b of paged">
+              <td>{{b.id}}</td>
+              <td>{{b.numero}}</td>
+              <td>
+                <button class="btn primary" (click)="vender(b)" [disabled]="!clienteId">Vender</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </ng-container>
+    </div>
+
+    <!-- Paginador (mantengo los botones, sin selector de tamaño) -->
+    <div class="toolbar" *ngIf="filtrados.length">
+      <span class="muted">Mostrando {{ (page-1)*pageSize + 1 }}–{{ Math.min(page*pageSize, filtrados.length) }} de {{ filtrados.length }}</span>
+      <div style="margin-left:auto; display:flex; gap:6px;">
+        <button class="btn" (click)="first()" [disabled]="page===1">«</button>
+        <button class="btn" (click)="prev()"  [disabled]="page===1">‹</button>
+        <span class="muted" style="padding:8px 6px;">Página {{page}} / {{totalPages}}</span>
+        <button class="btn" (click)="next()"  [disabled]="page===totalPages">›</button>
+        <button class="btn" (click)="last()"  [disabled]="page===totalPages">»</button>
+      </div>
+    </div>
+  </div>
+  <!-- VENDIDOS -->
+  <div class="card">
+    <h3>Billetes <span class="muted">VENDIDOS</span></h3>
+    <div class="table-wrap">
+      <table class="table" *ngIf="vendidos.length; else noVend">
+        <thead><tr><th style="width:15%">ID</th><th>Número</th><th>Estado</th><th>Cliente</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let b of vendidos">
+            <td>{{b.id}}</td>
+            <td>{{b.numero}}</td>
+            <td><span class="badge success">{{b.estado || 'VENDIDO'}}</span></td>
+            <td><span class="chip">ID {{b.clienteId ?? '-'}} </span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<ng-template #noDisp><div class="muted">No hay disponibles.</div></ng-template>
+<ng-template #noVend><div class="empty">Aún no hay vendidos.</div></ng-template>
+
